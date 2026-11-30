@@ -1,33 +1,6 @@
 {
   "projects": [
     {
-      "id": "proj-netflix-clone",
-      "name": "Netflix Clone",
-      "slug": "netflix-clone",
-      "repositoryUrl": "https://github.com/enterprise-devsecops/netflix-clone.git",
-      "defaultBranch": "main",
-      "workspacePath": "/workspaces/netflix-clone",
-      "description": "Full-featured microservices video streaming front/backend with React and Node.js",
-      "language": "TypeScript",
-      "framework": "React / Node.js",
-      "securityScore": 62,
-      "criticalCount": 1,
-      "highCount": 0,
-      "mediumCount": 1,
-      "lowCount": 0,
-      "exposedSecretCount": 1,
-      "pipelineStatus": "PASSED",
-      "projectStatus": "ACTIVE",
-      "serverStatus": "RUNNING",
-      "devServerPort": 3001,
-      "dependencyCount": 142,
-      "fileCount": 385,
-      "hasDockerfile": true,
-      "hasK8sManifest": true,
-      "hasIac": true,
-      "lastScannedAt": "2026-11-09T16:52:23.378Z"
-    },
-    {
       "id": "proj-netflix-web",
       "name": "Netflix Web",
       "slug": "netflix-web",
@@ -43,7 +16,7 @@
       "mediumCount": 0,
       "lowCount": 0,
       "exposedSecretCount": 0,
-      "pipelineStatus": "PASSED",
+      "pipelineStatus": "FAILED",
       "projectStatus": "ACTIVE",
       "serverStatus": "RUNNING",
       "devServerPort": 3002,
@@ -52,7 +25,43 @@
       "hasDockerfile": true,
       "hasK8sManifest": true,
       "hasIac": false,
-      "lastScannedAt": "2026-11-09T16:46:18.568Z"
+      "lastScannedAt": "2026-11-30T18:08:05.329Z",
+      "deploymentStatus": "DEPLOYED",
+      "runtimeSecurityStatus": "WARNING",
+      "scanHistory": [
+        {
+          "id": "sc-1796061798264",
+          "timestamp": "2026-11-30T18:03:18.264Z",
+          "score": 76,
+          "criticals": 0,
+          "highs": 3,
+          "tool": "Trivy + OPA Gatekeeper"
+        },
+        {
+          "id": "sc-proj-netflix-web-1",
+          "timestamp": "2026-11-30T15:42:26.454Z",
+          "score": 76,
+          "criticals": 0,
+          "highs": 3,
+          "tool": "Trivy + SonarQube"
+        },
+        {
+          "id": "sc-proj-netflix-web-2",
+          "timestamp": "2026-11-29T17:42:26.454Z",
+          "score": 72,
+          "criticals": 1,
+          "highs": 3,
+          "tool": "Trivy"
+        },
+        {
+          "id": "sc-proj-netflix-web-3",
+          "timestamp": "2026-11-27T17:42:26.454Z",
+          "score": 68,
+          "criticals": 1,
+          "highs": 4,
+          "tool": "Trivy"
+        }
+      ]
     },
     {
       "id": "proj-pake-app",
@@ -79,52 +88,38 @@
       "hasDockerfile": true,
       "hasK8sManifest": true,
       "hasIac": true,
-      "lastScannedAt": "2026-10-09T13:48:51.024Z"
+      "lastScannedAt": "2026-10-09T13:48:51.024Z",
+      "deploymentStatus": "READY",
+      "runtimeSecurityStatus": "HEALTHY",
+      "scanHistory": [
+        {
+          "id": "sc-proj-pake-app-1",
+          "timestamp": "2026-11-30T15:42:26.454Z",
+          "score": 100,
+          "criticals": 0,
+          "highs": 0,
+          "tool": "Trivy + SonarQube"
+        },
+        {
+          "id": "sc-proj-pake-app-2",
+          "timestamp": "2026-11-29T17:42:26.454Z",
+          "score": 96,
+          "criticals": 1,
+          "highs": 0,
+          "tool": "Trivy"
+        },
+        {
+          "id": "sc-proj-pake-app-3",
+          "timestamp": "2026-11-27T17:42:26.454Z",
+          "score": 92,
+          "criticals": 1,
+          "highs": 1,
+          "tool": "Trivy"
+        }
+      ]
     }
   ],
   "findings": [
-    {
-      "id": "find-cve-001",
-      "projectId": "proj-netflix-clone",
-      "category": "CVE",
-      "title": "Remote Code Execution in jsonwebtoken verification",
-      "cveId": "CVE-2022-23529",
-      "packageName": "jsonwebtoken",
-      "installedVersion": "8.5.1",
-      "fixedVersion": "9.0.0",
-      "filePath": "package.json",
-      "lineNumber": 24,
-      "severity": "CRITICAL",
-      "cvssScore": 9.8,
-      "exploitability": "FUNCTIONAL",
-      "toolName": "OWASP Dependency-Check",
-      "description": "jsonwebtoken versions before 9.0.0 are vulnerable to remote code execution due to insecure secret or public key validation via crafted key objects.",
-      "remediationGuidance": "Upgrade jsonwebtoken to version 9.0.0 or higher. Review jwt.verify calls to pass string or Buffer secrets.",
-      "remediationStatus": "PATCH_PROPOSED",
-      "firstDetectedAt": "2026-10-06T13:37:05.193Z",
-      "lastDetectedAt": "2026-10-09T11:37:05.193Z"
-    },
-    {
-      "id": "find-sec-002",
-      "projectId": "proj-netflix-clone",
-      "category": "SECRET",
-      "title": "Exposed AWS Secret Access Key in client configuration",
-      "cveId": null,
-      "packageName": null,
-      "installedVersion": null,
-      "fixedVersion": null,
-      "filePath": "src/config/aws-client.ts",
-      "lineNumber": 42,
-      "severity": "CRITICAL",
-      "cvssScore": 9.5,
-      "exploitability": "HIGH",
-      "toolName": "Gitleaks",
-      "description": "Hardcoded AWS Secret Access Key detected in repository source code history.",
-      "remediationGuidance": "Immediately revoke secret key in AWS IAM. Use HashiCorp Vault or AWS Secrets Manager dynamic credential injection.",
-      "remediationStatus": "OPEN",
-      "firstDetectedAt": "2026-10-04T13:37:05.193Z",
-      "lastDetectedAt": "2026-10-09T11:37:05.193Z"
-    },
     {
       "id": "find-cve-003",
       "projectId": "proj-netflix-web",
@@ -187,30 +182,76 @@
       "remediationStatus": "OPEN",
       "firstDetectedAt": "2026-10-08T13:37:05.193Z",
       "lastDetectedAt": "2026-10-09T08:37:05.193Z"
-    },
-    {
-      "id": "find-iac-006",
-      "projectId": "proj-netflix-clone",
-      "category": "IAC",
-      "title": "Kubernetes Pod Security Context missing readOnlyRootFilesystem",
-      "cveId": null,
-      "packageName": null,
-      "installedVersion": null,
-      "fixedVersion": null,
-      "filePath": "k8s/deployment.yaml",
-      "lineNumber": 31,
-      "severity": "MEDIUM",
-      "cvssScore": 5.5,
-      "exploitability": "UNPROVEN",
-      "toolName": "Checkov",
-      "description": "Pod specification does not enforce readOnlyRootFilesystem=true, permitting malicious tampering of container binaries.",
-      "remediationGuidance": "Configure securityContext.readOnlyRootFilesystem: true and mount an emptyDir volume for ephemeral cache.",
-      "remediationStatus": "OPEN",
-      "firstDetectedAt": "2026-10-03T13:37:05.193Z",
-      "lastDetectedAt": "2026-10-09T11:37:05.193Z"
     }
   ],
   "pipelines": [
+    {
+      "id": "pipe-exec-581",
+      "projectId": "proj-netflix-web",
+      "executionNumber": 181,
+      "branch": "master",
+      "commitHash": "6a5d263",
+      "commitMessage": "feat: automated DevSecOps 7-stage gate verification",
+      "triggeredBy": "SOC Security Engineer",
+      "status": "FAILED",
+      "durationSeconds": 105,
+      "securityGatePassed": false,
+      "blockedReason": "OPA Gatekeeper rejected manifest: K8sRequiredNonRoot violation (root container UID 0)",
+      "startedAt": "2026-11-30T18:00:13.264Z",
+      "endedAt": "2026-11-30T18:03:18.264Z",
+      "createdAt": "2026-11-30T18:03:18.264Z",
+      "stages": [
+        {
+          "name": "1. Source/Application Validation",
+          "toolName": "Git / Static Syntax Check",
+          "status": "PASSED",
+          "duration": 14,
+          "isGate": true
+        },
+        {
+          "name": "2. Docker Image Build",
+          "toolName": "Docker Buildx (Multi-Stage)",
+          "status": "PASSED",
+          "duration": 45,
+          "isGate": false
+        },
+        {
+          "name": "3. Trivy Vulnerability Scan",
+          "toolName": "Trivy v0.50 (CVE/Secrets)",
+          "status": "PASSED",
+          "duration": 28,
+          "isGate": true
+        },
+        {
+          "name": "4. Security Policy Validation using OPA Gatekeeper",
+          "toolName": "OPA Gatekeeper v3.15",
+          "status": "FAILED",
+          "duration": 18,
+          "isGate": true
+        },
+        {
+          "name": "5. Kubernetes Deployment",
+          "toolName": "kubectl / Helm v3 Rollout",
+          "status": "SKIPPED",
+          "duration": 24,
+          "isGate": false
+        },
+        {
+          "name": "6. Falco Runtime Validation",
+          "toolName": "Falco eBPF Kernel Probe",
+          "status": "SKIPPED",
+          "duration": 16,
+          "isGate": true
+        },
+        {
+          "name": "7. Prometheus & Grafana Monitoring Validation",
+          "toolName": "Prometheus AlertManager",
+          "status": "SKIPPED",
+          "duration": 12,
+          "isGate": false
+        }
+      ]
+    },
     {
       "id": "pipe-exec-543",
       "projectId": "proj-netflix-clone",
@@ -2436,6 +2477,18 @@
       "status": "ACTIVE",
       "maskedValue": "token_••••••••••••••••",
       "lastRotatedAt": "2026-09-24T13:37:05.193Z"
+    },
+    {
+      "id": "vlt-31",
+      "projectId": "proj-netflix-clone",
+      "secretKey": "hi",
+      "secretPath": "secret/data/production/services",
+      "secretType": "API_KEY",
+      "storageBackend": "HashiCorp Vault KV v2",
+      "currentVersion": 4,
+      "status": "ACTIVE",
+      "maskedValue": "••••••••••••• [v4]",
+      "lastRotatedAt": "2026-11-30T17:18:10.976Z"
     }
   ],
   "alerts": [
@@ -2545,7 +2598,7 @@
       "podName": "netflix-web-core-66d49-4k9pl",
       "namespace": "production",
       "appLabel": "netflix-web",
-      "status": "CrashLoopBackOff",
+      "status": "ISOLATED",
       "image": "docker.enterprise.internal/netflix-web:v1.9.0",
       "restarts": 4,
       "readyReplicas": "0/1",
@@ -2866,5 +2919,261 @@
     "emailRecipients": "secops-team@enterprise.internal, devops-lead@enterprise.internal",
     "slackWebhookUrl": "",
     "teamsWebhookUrl": ""
-  }
+  },
+  "incidents": [
+    {
+      "id": "INC-2026-001",
+      "title": "Interactive root shell spawned in netflix-clone-backend",
+      "threatCategory": "Privilege Escalation / Unexpected Shell",
+      "severity": "CRITICAL",
+      "projectId": "proj-netflix-clone",
+      "containerName": "netflix-clone-backend",
+      "containerId": "c8f7192a01b4",
+      "podName": "netflix-clone-deploy-7789f-8x2d9",
+      "namespace": "production",
+      "detectedAt": "2026-11-30T16:57:26.447Z",
+      "assignedAnalyst": "Alex Morgan (SecOps Lead)",
+      "status": "Contained",
+      "falcoRule": "Terminal shell in container",
+      "investigationNotes": "Observed interactive bash spawn under root (UID 0). Potential container breakout attempt investigated. Memory dump requested.",
+      "auditTrail": [
+        {
+          "timestamp": "2026-11-30T18:03:18.282Z",
+          "action": "Status updated to Contained: Manual status transition",
+          "user": "SecOps Analyst"
+        },
+        {
+          "timestamp": "2026-11-30T16:57:26.453Z",
+          "action": "Alert generated by Falco eBPF probe",
+          "user": "System"
+        },
+        {
+          "timestamp": "2026-11-30T17:07:26.453Z",
+          "action": "Auto-incident created and assigned to Alex Morgan",
+          "user": "SOC Bot"
+        },
+        {
+          "timestamp": "2026-11-30T17:27:26.453Z",
+          "action": "Container network egress restricted",
+          "user": "Alex Morgan"
+        }
+      ]
+    },
+    {
+      "id": "INC-2026-002",
+      "title": "Unauthorized /etc/shadow read in netflix-web-node",
+      "threatCategory": "Sensitive File Access",
+      "severity": "HIGH",
+      "projectId": "proj-netflix-web",
+      "containerName": "netflix-web-node",
+      "containerId": "a1b2c3d4e5f6",
+      "podName": "netflix-web-core-66d49-4k9pl",
+      "namespace": "production",
+      "detectedAt": "2026-11-30T15:22:26.453Z",
+      "assignedAnalyst": "Priya Sharma (Cloud Security)",
+      "status": "Contained",
+      "falcoRule": "Read sensitive file untrusted (/etc/shadow)",
+      "investigationNotes": "Process node attempted reading /etc/shadow. Pod was isolated from backend database service.",
+      "auditTrail": [
+        {
+          "timestamp": "2026-11-30T15:22:26.453Z",
+          "action": "Alert flagged by Falco",
+          "user": "System"
+        },
+        {
+          "timestamp": "2026-11-30T15:42:26.453Z",
+          "action": "Assigned to Priya Sharma",
+          "user": "Dispatcher"
+        },
+        {
+          "timestamp": "2026-11-30T16:42:26.453Z",
+          "action": "NetworkPolicy isolation applied",
+          "user": "Priya Sharma"
+        }
+      ]
+    },
+    {
+      "id": "INC-2026-003",
+      "title": "Active Exploitation Risk: jsonwebtoken RCE (CVE-2022-23529)",
+      "threatCategory": "Critical CVE Vulnerability",
+      "severity": "CRITICAL",
+      "projectId": "proj-netflix-clone",
+      "containerName": "netflix-clone-backend",
+      "containerId": "c8f7192a01b4",
+      "podName": "netflix-clone-deploy-7789f-8x2d9",
+      "namespace": "production",
+      "detectedAt": "2026-11-30T11:42:26.453Z",
+      "assignedAnalyst": "David Chen (AppSec)",
+      "status": "New",
+      "falcoRule": null,
+      "investigationNotes": "OWASP Dependency-Check flagged CVE-2022-23529 CVSS 9.8. Automated PR #14 created. Awaiting final staging verification.",
+      "auditTrail": [
+        {
+          "timestamp": "2026-11-30T11:42:26.453Z",
+          "action": "Vulnerability detected during nightly Trivy scan",
+          "user": "Trivy Engine"
+        },
+        {
+          "timestamp": "2026-11-30T11:52:26.453Z",
+          "action": "Remediation patch PR #14 generated",
+          "user": "DevSecOps Bot"
+        }
+      ]
+    }
+  ],
+  "opaPolicies": [
+    {
+      "id": "opa-pol-01",
+      "name": "K8sNoPrivilegedContainer",
+      "category": "Workload Hardening",
+      "description": "Disallows containers from running in privileged mode (CIS K8s 5.2.1).",
+      "constraintTemplate": "k8sprivileged",
+      "enforcementAction": "deny",
+      "status": "ENFORCED",
+      "violationCount": 0,
+      "ruleSummary": "spec.containers[*].securityContext.privileged == false"
+    },
+    {
+      "id": "opa-pol-02",
+      "name": "K8sRequiredNonRoot",
+      "category": "Privilege Management",
+      "description": "Requires containers to run with runAsNonRoot=true and a non-zero UID (CIS K8s 5.2.6).",
+      "constraintTemplate": "k8srequirednonroot",
+      "enforcementAction": "deny",
+      "status": "ENFORCED",
+      "violationCount": 1,
+      "ruleSummary": "spec.securityContext.runAsNonRoot == true && runAsUser > 0"
+    },
+    {
+      "id": "opa-pol-03",
+      "name": "K8sRequireCpuLimits",
+      "category": "Resource Quota",
+      "description": "Ensures all containers specify CPU resource requests and limits to prevent DoS.",
+      "constraintTemplate": "k8scontainercpulimits",
+      "enforcementAction": "warn",
+      "status": "ENFORCED",
+      "violationCount": 1,
+      "ruleSummary": "spec.containers[*].resources.limits.cpu != null"
+    },
+    {
+      "id": "opa-pol-04",
+      "name": "K8sRequireMemoryLimits",
+      "category": "Resource Quota",
+      "description": "Ensures containers declare memory limits to mitigate OOM kills and noisy neighbors.",
+      "constraintTemplate": "k8scontainermemorylimits",
+      "enforcementAction": "deny",
+      "status": "ENFORCED",
+      "violationCount": 0,
+      "ruleSummary": "spec.containers[*].resources.limits.memory != null"
+    }
+  ],
+  "opaViolations": [
+    {
+      "id": "viol-001",
+      "policyId": "opa-pol-02",
+      "policyName": "K8sRequiredNonRoot",
+      "workloadName": "netflix-web-core",
+      "workloadKind": "Deployment",
+      "namespace": "production",
+      "severity": "HIGH",
+      "message": "Container \"netflix-web-node\" does not specify runAsNonRoot: true or runs as root UID 0.",
+      "timestamp": "2026-11-30T14:42:26.453Z",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "viol-002",
+      "policyId": "opa-pol-03",
+      "policyName": "K8sRequireCpuLimits",
+      "workloadName": "pake-backend",
+      "workloadKind": "Deployment",
+      "namespace": "production",
+      "severity": "MEDIUM",
+      "message": "Container \"pake-rust-worker\" has no CPU limits defined in resources block.",
+      "timestamp": "2026-11-30T11:42:26.453Z",
+      "status": "ACTIVE"
+    }
+  ],
+  "activityTimeline": [
+    {
+      "id": "act-970",
+      "type": "CONTAINER_ISOLATED",
+      "title": "Container Isolation Enforced: netflix-web-node",
+      "description": "Applied zero-trust Kubernetes NetworkPolicy default-deny egress/ingress. Workload quarantined.",
+      "severity": "WARNING",
+      "source": "Falco Response Engine",
+      "timestamp": "2026-11-30T18:03:18.278Z"
+    },
+    {
+      "id": "act-458",
+      "type": "PIPELINE_RUN",
+      "title": "7-Stage Pipeline #181 FAILED",
+      "description": "Netflix Web on master: FAILED (Gate Blocked)",
+      "severity": "HIGH",
+      "source": "Pipeline Orchestrator",
+      "timestamp": "2026-11-30T18:03:18.264Z"
+    },
+    {
+      "id": "act-001",
+      "type": "FALCO_ALERT",
+      "title": "Falco eBPF Intrusion Detected",
+      "description": "Spawned interactive bash shell inside netflix-clone-backend (PID 1984, root).",
+      "severity": "CRITICAL",
+      "source": "Falco / eBPF Kernel Probe",
+      "timestamp": "2026-11-30T16:57:26.453Z"
+    },
+    {
+      "id": "act-002",
+      "type": "INCIDENT_CREATED",
+      "title": "Incident INC-2026-001 Logged",
+      "description": "Assigned to Alex Morgan for immediate containment and memory forensics.",
+      "severity": "CRITICAL",
+      "source": "Incident Response Manager",
+      "timestamp": "2026-11-30T17:02:26.453Z"
+    },
+    {
+      "id": "act-003",
+      "type": "OPA_GATEKEEPER",
+      "title": "OPA Policy Enforcement Warning",
+      "description": "K8sRequiredNonRoot policy flagged netflix-web-core manifest during admission audit.",
+      "severity": "HIGH",
+      "source": "OPA Gatekeeper v3.15",
+      "timestamp": "2026-11-30T16:12:26.453Z"
+    },
+    {
+      "id": "act-004",
+      "type": "TRIVY_SCAN",
+      "title": "Trivy Container Scan Finished",
+      "description": "Scanned docker.enterprise.internal/netflix-clone:v2.4.1 — 1 Critical, 3 High CVEs detected.",
+      "severity": "HIGH",
+      "source": "Trivy v0.50",
+      "timestamp": "2026-11-30T15:42:26.453Z"
+    },
+    {
+      "id": "act-005",
+      "type": "PIPELINE_RUN",
+      "title": "DevSecOps 7-Stage Pipeline #162 Passed",
+      "description": "netflix-clone main branch passed all automated security quality gates.",
+      "severity": "INFO",
+      "source": "Pipeline Orchestrator",
+      "timestamp": "2026-11-30T15:12:26.453Z"
+    },
+    {
+      "id": "act-006",
+      "type": "VAULT_SYNC",
+      "title": "HashiCorp Vault Secret Rotated",
+      "description": "POSTGRES_DB_PASSWORD credentials rotated to version 3 in secret/data/production/netflix-clone/db.",
+      "severity": "INFO",
+      "source": "HashiCorp Vault KV v2",
+      "timestamp": "2026-11-30T13:42:26.453Z"
+    },
+    {
+      "id": "act-007",
+      "type": "DOCKER_BUILD",
+      "title": "Secure Multi-Stage Container Built",
+      "description": "Built hardened non-root container image for Pake App with Cosign signature.",
+      "severity": "INFO",
+      "source": "Docker Buildx",
+      "timestamp": "2026-11-30T11:42:26.453Z"
+    }
+  ]
 }

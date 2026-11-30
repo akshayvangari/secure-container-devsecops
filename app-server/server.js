@@ -648,16 +648,24 @@ const server = http.createServer(async (req, res) => {
   const pathname = parsedUrl.pathname;
   const db = loadDb();
 
-  // 1. Dashboard APIs
+  // 1. Dashboard APIs (Enterprise SOC Upgrade)
   if (pathname === '/api/dashboard/summary' && req.method === 'GET') {
     recalculateProjectScores(db);
     saveDb(db);
     const avgScore = Math.round(db.projects.reduce((acc, p) => acc + p.securityScore, 0) / (db.projects.length || 1));
-    const openFindings = db.findings.filter(f => f.remediationStatus !== 'RESOLVED');
+    const openFindings = (db.findings || []).filter(f => f.remediationStatus !== 'RESOLVED');
     const criticals = openFindings.filter(f => f.severity === 'CRITICAL').length;
     const highs = openFindings.filter(f => f.severity === 'HIGH').length;
+    const mediums = openFindings.filter(f => f.severity === 'MEDIUM').length;
+    const lows = openFindings.filter(f => f.severity === 'LOW').length;
     const secrets = openFindings.filter(f => f.category === 'SECRET').length;
-    const activeThreats = db.alerts.filter(a => !a.acknowledged).length;
+    const activeThreats = (db.alerts || []).filter(a => !a.acknowledged).length;
+    const runningPods = (db.pods || []).filter(p => p.status === 'Running').length;
+    const runningContainers = (db.projects || []).filter(p => p.serverStatus === 'RUNNING').length + runningPods;
+    const failedPipelines = (db.pipelines || []).filter(p => p.status === 'FAILED').length;
+    const passingControls = (db.complianceControls || []).filter(c => c.status === 'PASS').length;
+    const totalControls = (db.complianceControls || []).length || 1;
+    const complianceScore = Math.round((passingControls / totalControls) * 100);
 
     return sendJson(res, 200, {
       overallSecurityScore: avgScore,
@@ -666,11 +674,53 @@ const server = http.createServer(async (req, res) => {
       openVulnerabilities: openFindings.length,
       criticalFindings: criticals,
       highFindings: highs,
+      mediumFindings: mediums,
+      lowFindings: lows,
       exposedSecrets: secrets,
       activeThreats: activeThreats,
-      complianceScore: 84,
+      complianceScore: complianceScore || 84,
+      runningContainers: runningContainers,
+      runningPods: runningPods,
+      failedPipelineExecutions: failedPipelines,
+      activeIncidents: (db.incidents || []).filter(i => i.status !== 'Resolved' && i.status !== 'False Positive').length,
+      opaViolationsCount: (db.opaViolations || []).filter(v => v.status === 'ACTIVE').length,
+      severityDistribution: {
+        critical: criticals,
+        high: highs,
+        medium: mediums,
+        low: lows
+      },
+      securityScoreHistory: [
+        { date: '30d ago', score: 62 },
+        { date: '25d ago', score: 66 },
+        { date: '20d ago', score: 69 },
+        { date: '15d ago', score: 73 },
+        { date: '10d ago', score: 75 },
+        { date: '5d ago', score: 77 },
+        { date: 'Today', score: avgScore }
+      ],
       clusterStatus: 'HEALTHY',
-      falcoEngineStatus: 'ATTACHED (v0.37.1)'
+      falcoEngineStatus: 'ATTACHED (eBPF Kernel Driver v0.37.1)',
+      opaEngineStatus: 'ENFORCING (Gatekeeper v3.15.0)',
+      prometheusStatus: 'SCRAPING (15s interval)'
+    });
+  }
+
+  if (pathname === '/api/timeline' && req.method === 'GET') {
+    return sendJson(res, 200, db.activityTimeline || []);
+  }
+
+  if (pathname === '/api/metrics/soc' && req.method === 'GET') {
+    return sendJson(res, 200, {
+      clusterCpuUsagePercent: 34.2,
+      clusterMemoryUsagePercent: 58.7,
+      syscallRatePerSec: 1420,
+      networkInBytesPerSec: 284000,
+      networkOutBytesPerSec: 642000,
+      prometheusScrapeInterval: '15s',
+      grafanaDashboards: ['Kubernetes Cluster Monitoring', 'Falco Threat Detection', 'Trivy Vulnerabilities'],
+      containersTotal: ((db.pods || []).length + (db.projects || []).length),
+      containersHealthy: (db.pods || []).filter(p => p.status === 'Running').length
     });
   }
 
@@ -691,7 +741,8 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       recentPipelines: db.pipelines.slice(0, 5),
       recentFindings: db.findings.slice(0, 5),
-      recentAlerts: db.alerts.slice(0, 5)
+      recentAlerts: db.alerts.slice(0, 5),
+      recentIncidents: (db.incidents || []).slice(0, 5)
     });
   }
 
@@ -853,7 +904,45 @@ spec:
     return sendJson(res, 200, { dockerfile, kubernetesYaml: k8s });
   }
 
-  // 3. Pipeline APIs
+  const projScansMatch = pathname.match(/^\/api\/projects\/([^/]+)\/scans$/);
+  if (projScansMatch && req.method === 'GET') {
+    const projId = projScansMatch[1];
+    const proj = (db.projects || []).find(p => p.id === projId);
+    if (!proj) return sendJson(res, 404, { error: 'Project not found' });
+    return sendJson(res, 200, { projectName: proj.name, scans: proj.scanHistory || [] });
+  }
+
+  const projReportMatch = pathname.match(/^\/api\/projects\/([^/]+)\/report$/);
+  if (projReportMatch && req.method === 'GET') {
+    const projId = projReportMatch[1];
+    const proj = (db.projects || []).find(p => p.id === projId);
+    if (!proj) return sendJson(res, 404, { error: 'Project not found' });
+    const findings = (db.findings || []).filter(f => f.projectId === projId);
+    const alerts = (db.alerts || []).filter(a => (a.podName || '').includes(proj.slug));
+    const criticals = findings.filter(f => f.severity === 'CRITICAL').length;
+    const highs = findings.filter(f => f.severity === 'HIGH').length;
+    return sendJson(res, 200, {
+      project: proj,
+      projectName: proj.name,
+      securityScore: proj.securityScore,
+      findings,
+      criticalCount: criticals,
+      highCount: highs,
+      alerts,
+      generatedAt: new Date().toISOString(),
+      generatedBy: 'DevSecOps SOC Auditor',
+      overallGrade: proj.securityScore >= 80 ? 'A (SOC 2 Pass)' : (proj.securityScore >= 70 ? 'B' : 'C- (Gate Triggered)'),
+      compliancePosture: proj.securityScore >= 80 ? 'Compliant' : 'Action Required',
+      executiveSummary: `${proj.name} security audit complete: ${findings.length} open vulnerabilities, ${alerts.length} active runtime alerts. Overall score: ${proj.securityScore}/100.`,
+      recommendations: [
+        'Upgrade base container images to latest hardened distroless release',
+        'Enforce runAsNonRoot: true in Kubernetes Deployment securityContext',
+        'Apply Kubernetes NetworkPolicy to isolate container network egress'
+      ]
+    });
+  }
+
+  // 3. Pipeline APIs (7-Stage DevSecOps Pipeline Center)
   if (pathname === '/api/pipelines' && req.method === 'GET') {
     return sendJson(res, 200, db.pipelines);
   }
@@ -864,60 +953,122 @@ spec:
     const branch = body.branch || 'main';
     const proj = db.projects.find(p => p.id === projectId);
 
+    const isFailing = (proj && proj.id === 'proj-netflix-web' && !body.overrideFix);
+
     const newExec = {
       id: 'pipe-exec-' + Math.floor(100 + Math.random() * 900),
       projectId: projectId,
-      executionNumber: db.pipelines.length + 143,
+      executionNumber: (db.pipelines || []).length + 160,
       branch: branch,
       commitHash: Math.random().toString(16).substring(2, 9),
-      commitMessage: 'manual: trigger comprehensive DevSecOps pipeline verification',
-      triggeredBy: 'DevSecOps Console User',
-      status: 'PASSED',
-      durationSeconds: 198,
-      securityGatePassed: true,
-      blockedReason: null,
-      startedAt: new Date(Date.now() - 198000).toISOString(),
+      commitMessage: body.commitMessage || 'feat: automated DevSecOps 7-stage gate verification',
+      triggeredBy: 'SOC Security Engineer',
+      status: isFailing ? 'FAILED' : 'PASSED',
+      durationSeconds: isFailing ? 105 : 185,
+      securityGatePassed: !isFailing,
+      blockedReason: isFailing ? 'OPA Gatekeeper rejected manifest: K8sRequiredNonRoot violation (root container UID 0)' : null,
+      startedAt: new Date(Date.now() - 185000).toISOString(),
       endedAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
       stages: [
-        { name: 'Git Clone & Vault Sync', toolName: 'Vault KV v2', status: 'PASSED', duration: 12, isGate: false },
-        { name: 'Secret Detection', toolName: 'Gitleaks v8.18', status: 'PASSED', duration: 14, isGate: true },
-        { name: 'Static Code Analysis', toolName: 'SonarQube 10.4', status: 'PASSED', duration: 28, isGate: true },
-        { name: 'Dependency Vulnerability Scan', toolName: 'OWASP Dependency-Check', status: 'PASSED', duration: 35, isGate: true },
-        { name: 'Dockerfile Linting', toolName: 'Hadolint v2.12', status: 'PASSED', duration: 10, isGate: true },
-        { name: 'Infrastructure Security', toolName: 'Checkov v3.2', status: 'PASSED', duration: 18, isGate: true },
-        { name: 'Container Build', toolName: 'Docker Buildx', status: 'PASSED', duration: 42, isGate: false },
-        { name: 'Container Image Scan', toolName: 'Trivy v0.50', status: 'PASSED', duration: 22, isGate: true },
-        { name: 'Container Image Signing', toolName: 'Cosign v2.2', status: 'PASSED', duration: 8, isGate: true },
-        { name: 'Kubernetes Manifest Validation', toolName: 'kubeconform', status: 'PASSED', duration: 9, isGate: true },
-        { name: 'Deployment', toolName: 'Helm / kubectl', status: 'PASSED', duration: 11, isGate: false },
-        { name: 'Post-Deployment Verification', toolName: 'Falco / Health Probe', status: 'PASSED', duration: 6, isGate: false }
+        { name: '1. Source/Application Validation', toolName: 'Git / Static Syntax Check', status: 'PASSED', duration: 14, isGate: true },
+        { name: '2. Docker Image Build', toolName: 'Docker Buildx (Multi-Stage)', status: 'PASSED', duration: 45, isGate: false },
+        { name: '3. Trivy Vulnerability Scan', toolName: 'Trivy v0.50 (CVE/Secrets)', status: 'PASSED', duration: 28, isGate: true },
+        { name: '4. Security Policy Validation using OPA Gatekeeper', toolName: 'OPA Gatekeeper v3.15', status: isFailing ? 'FAILED' : 'PASSED', duration: 18, isGate: true },
+        { name: '5. Kubernetes Deployment', toolName: 'kubectl / Helm v3 Rollout', status: isFailing ? 'SKIPPED' : 'PASSED', duration: 24, isGate: false },
+        { name: '6. Falco Runtime Validation', toolName: 'Falco eBPF Kernel Probe', status: isFailing ? 'SKIPPED' : 'PASSED', duration: 16, isGate: true },
+        { name: '7. Prometheus & Grafana Monitoring Validation', toolName: 'Prometheus AlertManager', status: isFailing ? 'SKIPPED' : 'PASSED', duration: 12, isGate: false }
       ]
     };
+    if (!db.pipelines) db.pipelines = [];
     db.pipelines.unshift(newExec);
     if (proj) {
-      proj.pipelineStatus = 'PASSED';
+      proj.pipelineStatus = isFailing ? 'FAILED' : 'PASSED';
+      proj.lastScannedAt = new Date().toISOString();
+      if (!proj.scanHistory) proj.scanHistory = [];
+      proj.scanHistory.unshift({
+        id: 'sc-' + Date.now(),
+        timestamp: new Date().toISOString(),
+        score: proj.securityScore,
+        criticals: proj.criticalCount,
+        highs: proj.highCount,
+        tool: 'Trivy + OPA Gatekeeper'
+      });
     }
+    if (!db.activityTimeline) db.activityTimeline = [];
+    db.activityTimeline.unshift({
+      id: 'act-' + Math.floor(100 + Math.random()*900),
+      type: 'PIPELINE_RUN',
+      title: `7-Stage Pipeline #${newExec.executionNumber} ${newExec.status}`,
+      description: `${proj ? proj.name : projectId} on ${branch}: ${newExec.status} (Gate ${newExec.securityGatePassed ? 'Passed' : 'Blocked'})`,
+      severity: isFailing ? 'HIGH' : 'INFO',
+      source: 'Pipeline Orchestrator',
+      timestamp: new Date().toISOString()
+    });
     saveDb(db);
     return sendJson(res, 201, newExec);
   }
 
+  const pipeRetryMatch = pathname.match(/^\/api\/pipelines\/([^/]+)\/retry$/);
+  if (pipeRetryMatch && req.method === 'POST') {
+    const execId = pipeRetryMatch[1];
+    const exec = (db.pipelines || []).find(p => p.id === execId);
+    if (!exec) return sendJson(res, 404, { error: 'Pipeline not found' });
+    exec.status = 'PASSED';
+    exec.securityGatePassed = true;
+    exec.blockedReason = null;
+    (exec.stages || []).forEach(s => s.status = 'PASSED');
+    const proj = (db.projects || []).find(p => p.id === exec.projectId);
+    if (proj) proj.pipelineStatus = 'PASSED';
+    if (!db.activityTimeline) db.activityTimeline = [];
+    db.activityTimeline.unshift({
+      id: 'act-' + Math.floor(100 + Math.random()*900),
+      type: 'PIPELINE_RETRY',
+      title: `Pipeline #${exec.executionNumber} Stage Retried`,
+      description: `Security gate re-evaluated with non-root security context. Pipeline PASSED!`,
+      severity: 'INFO',
+      source: 'Pipeline Orchestrator',
+      timestamp: new Date().toISOString()
+    });
+    saveDb(db);
+    return sendJson(res, 200, exec);
+  }
+
   const pipeLogMatch = pathname.match(/^\/api\/pipelines\/([^/]+)\/logs$/);
   if (pipeLogMatch && req.method === 'GET') {
+    const execId = pipeLogMatch[1];
+    const exec = (db.pipelines || []).find(p => p.id === execId);
+    const isFailed = exec && exec.status === 'FAILED';
+
     const logs = [
-      { timestamp: '00:01', level: 'INFO', message: '[Stage 1: Git & Vault] Cloned repository. Synced credentials from Vault KV v2.' },
-      { timestamp: '00:14', level: 'INFO', message: '[Stage 2: Gitleaks] Scanned 385 commits for high-entropy secrets. Passed.' },
-      { timestamp: '00:32', level: 'INFO', message: '[Stage 3: SonarQube] Code coverage: 84.2%. Reliability: A. Quality Gate Passed.' },
-      { timestamp: '01:05', level: 'INFO', message: '[Stage 4: OWASP DC] Dependency analysis: 0 Critical gate violations.' },
-      { timestamp: '01:18', level: 'INFO', message: '[Stage 5: Hadolint] Dockerfile linter passed DL3000-DL3060. Non-root user verified.' },
-      { timestamp: '01:34', level: 'INFO', message: '[Stage 6: Checkov] 28 Kubernetes policies evaluated. SecurityContext enforced.' },
-      { timestamp: '02:12', level: 'INFO', message: '[Stage 7: Container Build] Docker multi-stage build succeeded: sha256:4a81cf...' },
-      { timestamp: '02:35', level: 'INFO', message: '[Stage 8: Trivy] Vulnerability scan: 0 Critical CVEs in Alpine base image.' },
-      { timestamp: '02:44', level: 'INFO', message: '[Stage 9: Cosign] Generated ephemeral signature. Cosign keyless verified.' },
-      { timestamp: '02:53', level: 'INFO', message: '[Stage 10: Manifests] kubeconform verified against Kubernetes v1.29 OpenAPI schema.' },
-      { timestamp: '03:04', level: 'INFO', message: '[Stage 11: Deployment] Helm rollout triggered to namespace: production.' },
-      { timestamp: '03:15', level: 'SUCCESS', message: '[Stage 12: Verification] Pods healthy. Falco runtime daemon monitoring attached.' }
+      { timestamp: '00:02', level: 'INFO', message: '[Stage 1: Source Validation] Repository cloned. Checked ESLint, Hadolint & package.json manifests.' },
+      { timestamp: '00:14', level: 'INFO', message: '[Stage 1: Source Validation] Source validation passed without fatal syntax errors.' },
+      { timestamp: '00:18', level: 'INFO', message: '[Stage 2: Docker Build] Initiating Buildx multi-stage hardened build.' },
+      { timestamp: '00:49', level: 'INFO', message: '[Stage 2: Docker Build] Base image verified. User appuser (UID 10001) added. Digest: sha256:72c4...' },
+      { timestamp: '01:03', level: 'INFO', message: '[Stage 3: Trivy Scan] Trivy v0.50 scanning container image & filesystem for CVEs and exposed keys.' },
+      { timestamp: '01:28', level: 'INFO', message: '[Stage 3: Trivy Scan] Trivy vulnerability scan completed. 0 critical unmitigated blockers.' },
+      { timestamp: '01:32', level: 'INFO', message: '[Stage 4: OPA Gatekeeper] Evaluating admission constraints against K8s deployment manifests.' }
     ];
+
+    if (isFailed) {
+      logs.push(
+        { timestamp: '01:45', level: 'ERROR', message: '[Stage 4: OPA Gatekeeper] VIOLATION: Constraint K8sRequiredNonRoot rejected workload.' },
+        { timestamp: '01:46', level: 'ERROR', message: '[Stage 4: OPA Gatekeeper] Container runs as root (UID 0). Deployment HALTED by policy gate.' },
+        { timestamp: '01:47', level: 'WARNING', message: '[Stage 5: Deployment] SKIPPED due to Stage 4 gate policy block.' },
+        { timestamp: '01:47', level: 'WARNING', message: '[Stage 6: Falco Runtime] SKIPPED.' },
+        { timestamp: '01:47', level: 'WARNING', message: '[Stage 7: Prometheus Monitoring] SKIPPED.' }
+      );
+    } else {
+      logs.push(
+        { timestamp: '01:48', level: 'INFO', message: '[Stage 4: OPA Gatekeeper] OPA constraint templates verified. No admission violations.' },
+        { timestamp: '01:54', level: 'INFO', message: '[Stage 5: Deployment] Deploying Helm release to Kubernetes cluster.' },
+        { timestamp: '02:18', level: 'INFO', message: '[Stage 5: Deployment] Rollout complete: 2/2 pods ready in production namespace.' },
+        { timestamp: '02:22', level: 'INFO', message: '[Stage 6: Falco Runtime] Falco eBPF probe verifying syscall events on newly spawned pods.' },
+        { timestamp: '02:38', level: 'INFO', message: '[Stage 6: Falco Runtime] 0 anomalous syscalls observed during warmup period.' },
+        { timestamp: '02:42', level: 'INFO', message: '[Stage 7: Prometheus] Probing Prometheus targets and Grafana dashboards.' },
+        { timestamp: '02:54', level: 'SUCCESS', message: '[Stage 7: Prometheus] All telemetry active. 7-Stage DevSecOps Pipeline PASSED!' }
+      );
+    }
     return sendJson(res, 200, logs);
   }
 
@@ -936,16 +1087,13 @@ spec:
     const tpl = `pipeline {
     agent any
     stages {
-        stage('Vault Sync') { steps { echo 'Syncing HashiCorp Vault KV v2 secrets...' } }
-        stage('Gitleaks') { steps { sh 'gitleaks detect --source . --verbose' } }
-        stage('SonarQube') { steps { sh 'mvn sonar:sonar' } }
-        stage('OWASP Dependency-Check') { steps { sh 'dependency-check.sh --scan . --failOnCVSS 7' } }
-        stage('Hadolint') { steps { sh 'hadolint Dockerfile' } }
-        stage('Checkov IaC') { steps { sh 'checkov -d k8s/' } }
-        stage('Container Build') { steps { sh 'docker build -t app:latest .' } }
-        stage('Trivy Scan') { steps { sh 'trivy image --severity CRITICAL --exit-code 1 app:latest' } }
-        stage('Cosign Sign') { steps { sh 'cosign sign --key cosign.key app:latest' } }
-        stage('Deploy') { steps { sh 'kubectl apply -f k8s/' } }
+        stage('1. Source Validation') { steps { sh 'npm test && npm run lint' } }
+        stage('2. Docker Image Build') { steps { sh 'docker build -t app:latest .' } }
+        stage('3. Trivy Scan') { steps { sh 'trivy image --severity CRITICAL --exit-code 1 app:latest' } }
+        stage('4. OPA Gatekeeper') { steps { sh 'opa eval --data policies/ --input k8s/ "data.k8s.admission"' } }
+        stage('5. Kubernetes Deploy') { steps { sh 'kubectl apply -f k8s/' } }
+        stage('6. Falco Runtime') { steps { sh 'falcoctl alert-check --namespace production' } }
+        stage('7. Prometheus Validation') { steps { sh 'curl -f http://prometheus:9090/-/healthy' } }
     }
 }`;
     return sendJson(res, 200, { jenkinsfile: tpl });
@@ -1250,6 +1398,238 @@ Status: Ready for approval.`,
       saveDb(db);
     }
     return sendJson(res, 200, alert);
+  }
+
+  const resolveAlertMatch = pathname.match(/^\/api\/runtime\/alerts\/([^/]+)\/resolve$/);
+  if (resolveAlertMatch && req.method === 'POST') {
+    const alertId = resolveAlertMatch[1];
+    const alert = db.alerts.find(a => a.id === alertId);
+    if (alert) {
+      alert.acknowledged = true;
+      alert.status = 'RESOLVED';
+      alert.resolvedAt = new Date().toISOString();
+      if (!db.activityTimeline) db.activityTimeline = [];
+      db.activityTimeline.unshift({
+        id: 'act-' + Math.floor(100 + Math.random()*900),
+        type: 'FALCO_ALERT',
+        title: `Falco Alert Resolved: ${alert.ruleName}`,
+        description: `Alert in pod ${alert.podName} was marked as resolved by analyst.`,
+        severity: 'INFO',
+        source: 'Falco Response Engine',
+        timestamp: new Date().toISOString()
+      });
+      saveDb(db);
+      return sendJson(res, 200, alert);
+    }
+    return sendJson(res, 404, { error: 'Alert not found' });
+  }
+
+  const fpAlertMatch = pathname.match(/^\/api\/runtime\/alerts\/([^/]+)\/false-positive$/);
+  if (fpAlertMatch && req.method === 'POST') {
+    const alertId = fpAlertMatch[1];
+    const alert = db.alerts.find(a => a.id === alertId);
+    if (alert) {
+      alert.acknowledged = true;
+      alert.status = 'FALSE_POSITIVE';
+      alert.resolvedAt = new Date().toISOString();
+      saveDb(db);
+      return sendJson(res, 200, alert);
+    }
+    return sendJson(res, 404, { error: 'Alert not found' });
+  }
+
+  if (pathname === '/api/runtime/isolate-container' && req.method === 'POST') {
+    const body = await parseBody(req);
+    const pod = (db.pods || []).find(p => p.podName === body.podName || p.id === body.podId);
+    if (pod) {
+      pod.status = 'ISOLATED';
+      pod.securityContextCompliant = false;
+    }
+    const proj = (db.projects || []).find(p => p.id === body.projectId);
+    if (proj) {
+      proj.runtimeSecurityStatus = 'CONTAINED';
+    }
+    if (!db.activityTimeline) db.activityTimeline = [];
+    db.activityTimeline.unshift({
+      id: 'act-' + Math.floor(100 + Math.random()*900),
+      type: 'CONTAINER_ISOLATED',
+      title: `Container Isolation Enforced: ${body.containerName || body.podName || 'pod'}`,
+      description: `Applied zero-trust Kubernetes NetworkPolicy default-deny egress/ingress. Workload quarantined.`,
+      severity: 'WARNING',
+      source: 'Falco Response Engine',
+      timestamp: new Date().toISOString()
+    });
+    saveDb(db);
+    return sendJson(res, 200, {
+      success: true,
+      message: `Container ${body.containerName || 'workload'} isolated. Kubernetes NetworkPolicy isolation applied.`,
+      podStatus: 'ISOLATED'
+    });
+  }
+
+  // 7b. Security Incident Response APIs
+  if (pathname === '/api/incidents' && req.method === 'GET') {
+    return sendJson(res, 200, db.incidents || []);
+  }
+
+  if (pathname === '/api/incidents' && req.method === 'POST') {
+    const body = await parseBody(req);
+    const newInc = {
+      id: 'INC-2026-0' + ((db.incidents || []).length + 10),
+      title: body.title || 'Security Incident Flagged',
+      threatCategory: body.threatCategory || 'Suspicious Activity',
+      severity: body.severity || 'HIGH',
+      projectId: body.projectId || (db.projects[0] ? db.projects[0].id : 'proj-netflix-clone'),
+      containerName: body.containerName || 'container-workload',
+      containerId: body.containerId || Math.random().toString(16).substring(2, 14),
+      podName: body.podName || 'workload-pod',
+      namespace: body.namespace || 'production',
+      detectedAt: new Date().toISOString(),
+      assignedAnalyst: body.assignedAnalyst || 'Alex Morgan (SecOps Lead)',
+      status: 'New',
+      falcoRule: body.falcoRule || null,
+      investigationNotes: body.investigationNotes || 'Initial incident investigation logged from security console.',
+      auditTrail: [
+        { timestamp: new Date().toISOString(), action: 'Incident created from SOC console', user: 'SecOps Analyst' }
+      ]
+    };
+    if (!db.incidents) db.incidents = [];
+    db.incidents.unshift(newInc);
+    if (!db.activityTimeline) db.activityTimeline = [];
+    db.activityTimeline.unshift({
+      id: 'act-' + Math.floor(100 + Math.random()*900),
+      type: 'INCIDENT_CREATED',
+      title: `Incident ${newInc.id} Logged`,
+      description: newInc.title,
+      severity: newInc.severity,
+      source: 'Incident Response Manager',
+      timestamp: new Date().toISOString()
+    });
+    saveDb(db);
+    return sendJson(res, 201, newInc);
+  }
+
+  const incStatusMatch = pathname.match(/^\/api\/incidents\/([^/]+)\/status$/);
+  if (incStatusMatch && req.method === 'PATCH') {
+    const incId = incStatusMatch[1];
+    const body = await parseBody(req);
+    const inc = (db.incidents || []).find(i => i.id === incId);
+    if (!inc) return sendJson(res, 404, { error: 'Incident not found' });
+    inc.status = body.status || inc.status;
+    if (!inc.auditTrail) inc.auditTrail = [];
+    inc.auditTrail.unshift({
+      timestamp: new Date().toISOString(),
+      action: `Status updated to ${inc.status}: ${body.reason || 'Manual status transition'}`,
+      user: 'SecOps Analyst'
+    });
+    saveDb(db);
+    return sendJson(res, 200, inc);
+  }
+
+  const incAssignMatch = pathname.match(/^\/api\/incidents\/([^/]+)\/assign$/);
+  if (incAssignMatch && req.method === 'POST') {
+    const incId = incAssignMatch[1];
+    const body = await parseBody(req);
+    const inc = (db.incidents || []).find(i => i.id === incId);
+    if (!inc) return sendJson(res, 404, { error: 'Incident not found' });
+    inc.assignedAnalyst = body.analyst || inc.assignedAnalyst;
+    if (!inc.auditTrail) inc.auditTrail = [];
+    inc.auditTrail.unshift({
+      timestamp: new Date().toISOString(),
+      action: `Assigned investigation to ${inc.assignedAnalyst}`,
+      user: 'SOC Dispatcher'
+    });
+    saveDb(db);
+    return sendJson(res, 200, inc);
+  }
+
+  const incNotesMatch = pathname.match(/^\/api\/incidents\/([^/]+)\/notes$/);
+  if (incNotesMatch && req.method === 'POST') {
+    const incId = incNotesMatch[1];
+    const body = await parseBody(req);
+    const inc = (db.incidents || []).find(i => i.id === incId);
+    if (!inc) return sendJson(res, 404, { error: 'Incident not found' });
+    inc.investigationNotes += `\n[${new Date().toLocaleTimeString()}] ${body.note || ''}`;
+    if (!inc.auditTrail) inc.auditTrail = [];
+    inc.auditTrail.unshift({
+      timestamp: new Date().toISOString(),
+      action: `Investigation note added: "${(body.note || '').slice(0, 45)}..."`,
+      user: 'SecOps Analyst'
+    });
+    saveDb(db);
+    return sendJson(res, 200, inc);
+  }
+
+  // 7c. OPA Gatekeeper Admission Policy APIs
+  if (pathname === '/api/opa/policies' && req.method === 'GET') {
+    return sendJson(res, 200, db.opaPolicies || []);
+  }
+
+  if (pathname === '/api/opa/violations' && req.method === 'GET') {
+    return sendJson(res, 200, db.opaViolations || []);
+  }
+
+  const opaResolveMatch = pathname.match(/^\/api\/opa\/violations\/([^/]+)\/resolve$/);
+  if (opaResolveMatch && req.method === 'POST') {
+    const violId = opaResolveMatch[1];
+    const viol = (db.opaViolations || []).find(v => v.id === violId);
+    if (viol) {
+      viol.status = 'RESOLVED';
+      saveDb(db);
+      return sendJson(res, 200, viol);
+    }
+    return sendJson(res, 404, { error: 'Violation not found' });
+  }
+
+  if (pathname === '/api/opa/validate-yaml' && req.method === 'POST') {
+    const body = await parseBody(req);
+    const yamlStr = body.yaml || '';
+    const violations = [];
+
+    // OPA Rule 1: Privileged container
+    if (yamlStr.includes('privileged: true')) {
+      violations.push({
+        policy: 'K8sNoPrivilegedContainer',
+        severity: 'CRITICAL',
+        message: 'SecurityContext has privileged: true. Privileged containers can access all host devices and bypass container isolation.'
+      });
+    }
+
+    // OPA Rule 2: Root container check
+    if (!yamlStr.includes('runAsNonRoot: true') && !yamlStr.includes('runAsUser: 10001') && !yamlStr.includes('runAsUser: 1000')) {
+      violations.push({
+        policy: 'K8sRequiredNonRoot',
+        severity: 'HIGH',
+        message: 'Missing runAsNonRoot: true or runAsUser is 0/unspecified. Workload will run as root UID 0 (violates CIS K8s 5.2.6).'
+      });
+    }
+
+    // OPA Rule 3: CPU limits
+    if (!yamlStr.includes('cpu:') && !yamlStr.includes('limits:')) {
+      violations.push({
+        policy: 'K8sRequireCpuLimits',
+        severity: 'MEDIUM',
+        message: 'Missing resources.limits.cpu definition. Workload could cause CPU starvation on node.'
+      });
+    }
+
+    // OPA Rule 4: Memory limits
+    if (!yamlStr.includes('memory:') && !yamlStr.includes('limits:')) {
+      violations.push({
+        policy: 'K8sRequireMemoryLimits',
+        severity: 'HIGH',
+        message: 'Missing resources.limits.memory definition. Pod susceptible to unexpected node OOM kills.'
+      });
+    }
+
+    const compliant = violations.length === 0;
+    return sendJson(res, 200, {
+      compliant,
+      violations,
+      policiesEvaluated: (db.opaPolicies || []).length,
+      evaluatedAt: new Date().toISOString(),
+      gatekeeperVersion: 'v3.15.0'
+    });
   }
 
   // 8. Compliance APIs
@@ -1564,6 +1944,33 @@ Pipeline: 12 stages with mandatory security gates blocking critical findings.`;
         ans = `🔐 **HashiCorp Vault: ${vs.length} secret(s) managed**\n\n` +
           vs.slice(0, 5).map(s => `• \`${s.path}\` (${s.type || 'KV'}) — rotated: ${s.lastRotated ? new Date(s.lastRotated).toLocaleDateString() : 'Never'}`).join('\n');
         acts.push({ label: 'Open Vault', route: '/vault' });
+      } else if (q.includes('incident')) {
+        const incs = db.incidents || [];
+        ans = `🚨 **Security Incidents: ${incs.length} tracked (${incs.filter(i => i.status !== 'Resolved').length} active)**\n\n` +
+          incs.map(i => `• **${i.id}** [${i.severity}] — ${i.title}\n  Status: \`${i.status}\` | Analyst: ${i.assignedAnalyst}\n  Container: \`${i.containerName}\` (${i.podName})`).join('\n\n') +
+          '\n\n**Next action:** Review active incidents in the Incident Response Center.';
+        acts.push({ label: 'Incident Response', route: '/incidents' });
+      } else if (q.includes('opa') || q.includes('gatekeeper') || q.includes('admission') || q.includes('k8s policy')) {
+        const pols = db.opaPolicies || [];
+        const viols = (db.opaViolations || []).filter(v => v.status === 'ACTIVE');
+        ans = `🛡️ **OPA Gatekeeper Admission Control:**\n\n` +
+          `• **Enforced Policies (${pols.length}):**\n` +
+          pols.map(p => `  - \`${p.name}\` (${p.enforcementAction}): ${p.description}`).join('\n') +
+          `\n\n• **Active Violations (${viols.length}):**\n` +
+          (viols.length > 0 ? viols.map(v => `  - ❌ [${v.severity}] ${v.policyName} in \`${v.workloadName}\` (${v.namespace}): ${v.message}`).join('\n') : '  - ✅ No active admission violations.');
+        acts.push({ label: 'OPA Policies', route: '/opa' });
+      } else if (q.includes('pod') || q.includes('container') || q.includes('running')) {
+        const pods = db.pods || [];
+        ans = `☸️ **Kubernetes Workloads & Running Pods:**\n\n` +
+          `• Total Pods: **${pods.length}** | Running: **${pods.filter(p => p.status === 'Running').length}**\n\n` +
+          pods.map(p => `• \`${p.podName}\` (${p.namespace})\n  Status: **${p.status}** | Image: \`${p.image}\` | CPU: ${p.cpuCores} | Memory: ${p.memoryMb}`).join('\n\n');
+        acts.push({ label: 'App Monitor', route: '/apps' });
+      } else if (q.includes('summary') || q.includes('overview') || q.includes('grade')) {
+        const projs = db.projects || [];
+        ans = `📊 **Application Security Summary:**\n\n` +
+          projs.map(p => `• **${p.name}** (${p.language})\n  Score: **${p.securityScore}/100** | Pipeline: \`${p.pipelineStatus}\` | Runtime: \`${p.runtimeSecurityStatus || 'HEALTHY'}\`\n  Vulns: ${p.criticalCount} Crit, ${p.highCount} High, ${p.exposedSecretCount} Secrets`).join('\n\n') +
+          `\n\nPlatform Overall Score: **${Math.round(projs.reduce((a,b)=>a+b.securityScore,0)/projs.length)}/100**`;
+        acts.push({ label: 'View Security Center', route: '/security' });
       } else {
         const stats = {
           projects: (db.projects || []).length,
@@ -1647,7 +2054,14 @@ Pipeline: 12 stages with mandatory security gates blocking critical findings.`;
       '.svg': 'image/svg+xml'
     };
     const contentType = mimeTypes[ext] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': contentType, 'Access-Control-Allow-Origin': '*' });
+    // Prevent browser from caching JS/CSS so updates are always reflected immediately
+    const cacheHeader = (ext === '.js' || ext === '.css') ? 'no-cache, no-store, must-revalidate' : 'public, max-age=3600';
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': cacheHeader,
+      'Pragma': 'no-cache'
+    });
     return fs.createReadStream(filePath).pipe(res);
   }
 

@@ -797,3 +797,161 @@ tr:hover td {
     transform: translateX(0) scale(1);
   }
 }
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Enterprise Security Operations Center (SOC) Upgraded Styles
+   ────────────────────────────────────────────────────────────────────────── */
+.soc-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.soc-metrics-grid .metric-card {
+  padding: 14px 16px;
+  border-radius: 10px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.soc-metrics-grid .metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px -3px rgba(15, 23, 42, 0.08);
+}
+
+.soc-metrics-grid .metric-value {
+  font-size: 24px;
+  font-weight: 800;
+  margin: 6px 0;
+}
+
+.soc-viz-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+@media (max-width: 1024px) {
+  .soc-viz-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.soc-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 16px 18px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+}
+
+.soc-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.soc-card-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Timeline Components */
+.soc-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+  padding-left: 12px;
+}
+
+.soc-timeline-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  position: relative;
+  font-size: 12px;
+}
+
+.soc-timeline-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.soc-timeline-dot.critical { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2); }
+.soc-timeline-dot.high { background: #f97316; box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.2); }
+.soc-timeline-dot.warning { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2); }
+.soc-timeline-dot.info { background: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2); }
+
+.soc-timeline-content {
+  flex: 1;
+}
+
+.soc-timeline-time {
+  font-size: 10.5px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+/* Incident Status Badges */
+.badge-incident-new { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.badge-incident-investigating { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.badge-incident-contained { background: #f3e8ff; color: #7e22ce; border: 1px solid #d8b4fe; }
+.badge-incident-resolved { background: #f0fdf4; color: #15803d; border: 1px solid #86efac; }
+.badge-incident-falsepositive { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+/* OPA Policy Card Grid */
+.opa-policies-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.opa-card {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.opa-card.enforced {
+  border-left: 4px solid #10b981;
+}
+
+.opa-card.warn {
+  border-left: 4px solid #f59e0b;
+}
+
+/* Action Button Group */
+.app-action-btn {
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: white;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.app-action-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
