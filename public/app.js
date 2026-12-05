@@ -3442,10 +3442,11 @@ CMD ["npm", "start"]
                   <label class="form-label">Application Description</label>
                   <textarea id="new-proj-desc" class="form-control" placeholder="Containerized microservice architecture..." rows="3"></textarea>
                 </div>
+                <div id="add-proj-status" style="display:none; padding: 9px 12px; border-radius: 6px; font-size: 12px; margin-top: 8px;"></div>
               </div>
               <div class="modal-footer">
                 <button type="button" class="btn btn-outline btn-sm" onclick="app.closeModal()">Cancel</button>
-                <button type="submit" class="btn btn-primary btn-sm">Register Repository</button>
+                <button type="submit" id="new-proj-submit-btn" class="btn btn-primary btn-sm">Register Repository</button>
               </div>
             </form>
           </div>
@@ -4426,16 +4427,58 @@ CMD ["npm", "start"]
       const url = document.getElementById('new-proj-url').value;
       const branch = document.getElementById('new-proj-branch').value;
       const desc = document.getElementById('new-proj-desc').value;
+      const statusBox = document.getElementById('add-proj-status');
+      const submitBtn = document.getElementById('new-proj-submit-btn');
 
-      const res = await api('/api/projects', {
-        method: 'POST',
-        body: JSON.stringify({ name, repositoryUrl: url, defaultBranch: branch, description: desc })
-      });
-      if (res) {
+      if (statusBox) {
+        statusBox.style.display = 'block';
+        statusBox.style.background = '#eff6ff';
+        statusBox.style.border = '1px solid #bfdbfe';
+        statusBox.style.color = '#1d4ed8';
+        statusBox.textContent = 'Verifying Git repository accessibility...';
+      }
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Checking Repo...';
+      }
+
+      try {
+        const res = await fetch('/api/projects', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-DevSecOps-Role': state.currentRole || 'SECOPS_LEAD'
+          },
+          body: JSON.stringify({ name, repositoryUrl: url, defaultBranch: branch, description: desc })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (statusBox) {
+            statusBox.style.background = '#fef2f2';
+            statusBox.style.border = '1px solid #fca5a5';
+            statusBox.style.color = '#b91c1c';
+            statusBox.textContent = data.error || `Verification failed (HTTP ${res.status})`;
+          }
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Register Repository';
+          }
+          return;
+        }
         window.app.closeModal();
-        showToast('Project Registered', `Repository "${name}" added to security monitoring.`, 'success');
         await fetchInitialData();
         renderApp();
+      } catch (err) {
+        if (statusBox) {
+          statusBox.style.background = '#fef2f2';
+          statusBox.style.border = '1px solid #fca5a5';
+          statusBox.style.color = '#b91c1c';
+          statusBox.textContent = `Network error: ${err.message}`;
+        }
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Register Repository';
+        }
       }
     },
 
