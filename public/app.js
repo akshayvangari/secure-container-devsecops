@@ -477,9 +477,15 @@
   };
 
   // Main Render Function
+  let lastRenderedPage = null;
+
   function renderApp() {
     const root = document.getElementById('app');
     if (!root) return;
+
+    const prevWorkspace = document.getElementById('workspace');
+    const prevScrollTop = prevWorkspace ? prevWorkspace.scrollTop : 0;
+    const samePage = lastRenderedPage === state.currentPage;
 
     root.innerHTML = `
       <div class="app-container">
@@ -503,6 +509,12 @@
     `;
 
     attachEventListeners();
+
+    const newWorkspace = document.getElementById('workspace');
+    if (newWorkspace) {
+      newWorkspace.scrollTop = samePage ? prevScrollTop : 0;
+    }
+    lastRenderedPage = state.currentPage;
   }
 
   // Sidebar Component
