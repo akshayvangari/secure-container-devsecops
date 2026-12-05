@@ -2416,13 +2416,27 @@ const server = http.createServer(async (req, res) => {
     if (!isNonEmptyString(body.name)) {
       return sendJson(res, 400, { error: 'Project name is required and must be a non-empty string' });
     }
+    const repoUrl = isNonEmptyString(body.repositoryUrl) ? body.repositoryUrl.trim() : '';
+    if (!repoUrl || !/^https?:\/\/|^git@|^ssh:\/\//i.test(repoUrl)) {
+      return sendJson(res, 400, { error: 'A valid Git repository URL (https://, ssh://, or git@) is required.' });
+    }
+    try {
+      await new Promise((resolve, reject) => {
+        execFile('git', ['ls-remote', '--heads', repoUrl], { timeout: 6000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+    } catch (_gitErr) {
+      return sendJson(res, 400, { error: `Repository is unreachable or not a valid Git repository: ${repoUrl}` });
+    }
     const cleanName = body.name.trim().slice(0, 120);
     const cleanSlug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'app';
     const newProj = {
       id: 'proj-' + cleanSlug + '-' + Math.floor(Math.random() * 1000),
       name: cleanName,
       slug: cleanSlug,
-      repositoryUrl: isNonEmptyString(body.repositoryUrl) ? body.repositoryUrl.trim() : 'https://github.com/enterprise/repo.git',
+      repositoryUrl: repoUrl,
       defaultBranch: isNonEmptyString(body.defaultBranch) ? body.defaultBranch.trim() : 'main',
       workspacePath: isNonEmptyString(body.workspacePath) ? body.workspacePath.trim() : '/workspaces/' + cleanSlug,
       description: isNonEmptyString(body.description) ? body.description.trim() : 'Enterprise microservice project',
@@ -2434,18 +2448,18 @@ const server = http.createServer(async (req, res) => {
       mediumCount: 0,
       lowCount: 0,
       exposedSecretCount: 0,
-      pipelineStatus: 'PASSED',
+      pipelineStatus: 'PENDING',
       projectStatus: 'ACTIVE',
       serverStatus: 'STOPPED',
       devServerPort: 3000 + Math.floor(Math.random() * 500),
-      dependencyCount: 45,
-      fileCount: 88,
-      hasDockerfile: true,
-      hasK8sManifest: true,
+      dependencyCount: 0,
+      fileCount: 0,
+      hasDockerfile: false,
+      hasK8sManifest: false,
       hasIac: false,
-      lastScannedAt: new Date().toISOString(),
-      deploymentStatus: 'READY',
-      runtimeSecurityStatus: 'HEALTHY',
+      lastScannedAt: null,
+      deploymentStatus: 'NOT_DEPLOYED',
+      runtimeSecurityStatus: 'UNKNOWN',
       scanHistory: []
     };
     db.projects.push(newProj);
