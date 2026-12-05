@@ -3945,13 +3945,6 @@ CMD ["npm", "start"]
       state.integrationCheckLoading = false;
       if (res) {
         state.integrationHealth = res;
-        const s = res.summary || {};
-        showToast(
-          'Integration Health Checked',
-          `${s.connected || 0} connected, ${s.disconnected || 0} disconnected, ${s.degraded || 0} degraded.`,
-          (s.disconnected || 0) > 0 ? 'warning' : 'success',
-          3500
-        );
       }
       renderApp();
     },
